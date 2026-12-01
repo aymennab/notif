@@ -103,6 +103,12 @@ interface UsageAndNotificationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNotificationEvent(event: NotificationEventEntity): Long
 
+    @Query("SELECT * FROM app_usage_events WHERE id = :id LIMIT 1")
+    suspend fun getUsageEventById(id: Long): AppUsageEventEntity?
+
+    @Query("SELECT * FROM notification_events WHERE id = :id LIMIT 1")
+    suspend fun getNotificationEventById(id: Long): NotificationEventEntity?
+
     @Query("UPDATE notification_events SET userAction = :action WHERE id = :id")
     suspend fun updateNotificationAction(id: Long, action: String)
 
@@ -276,4 +282,19 @@ interface SelfControlToolsDao {
 
     @Query("DELETE FROM alternative_actions")
     suspend fun clearAlternativeActions()
+}
+
+@Dao
+interface MonitoringSessionDao {
+    @Query("SELECT * FROM monitoring_session_state WHERE id = 1")
+    fun observeState(): Flow<MonitoringSessionStateEntity?>
+
+    @Query("SELECT * FROM monitoring_session_state WHERE id = 1")
+    suspend fun getState(): MonitoringSessionStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertState(state: MonitoringSessionStateEntity)
+
+    @Query("DELETE FROM monitoring_session_state")
+    suspend fun clear()
 }

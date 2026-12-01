@@ -397,13 +397,24 @@ fun HomeScreen(
                 SystemStatusRow(
                     label = stringResource(R.string.protection_schedule_label),
                     state = health?.scheduleState ?: HealthCheckState.UNKNOWN,
-                    detail = if (health?.isProtectionCurrentlyActive == true) "Active window now" else "Standby"
+                    detail = when {
+                        health?.isProtectionCurrentlyActive == true -> "Active window & monitoring verified"
+                        health?.isCurrentlyInScheduledWindow == true -> "In scheduled window (awaiting monitoring check)"
+                        else -> "Standby"
+                    }
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 SystemStatusRow(
                     label = stringResource(R.string.monitoring_status_label),
                     state = health?.monitoringServiceState ?: HealthCheckState.UNKNOWN,
-                    detail = if (health?.usageAccessState == HealthCheckState.WORKING) "Usage Access ready" else "Usage Access needed"
+                    detail = when (health?.monitoringServiceState) {
+                        HealthCheckState.WORKING -> "Recent query verified"
+                        HealthCheckState.PERMISSION_MISSING,
+                        HealthCheckState.MONITORING_UNAVAILABLE -> "Usage Access required"
+                        HealthCheckState.MONITORING_DELAYED -> "Monitoring delayed or stale"
+                        HealthCheckState.DISABLED -> "Protection disabled"
+                        else -> "Awaiting first monitoring check"
+                    }
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 SystemStatusRow(
@@ -489,6 +500,9 @@ private fun SystemStatusRow(
     val (color, icon, badgeText) = when (state) {
         HealthCheckState.WORKING -> Triple(semantic.success, Icons.Rounded.CheckCircle, "Working")
         HealthCheckState.NEEDS_ATTENTION -> Triple(semantic.warning, Icons.Rounded.Warning, "Needs attention")
+        HealthCheckState.PERMISSION_MISSING -> Triple(semantic.critical, Icons.Rounded.ErrorOutline, "Permission missing")
+        HealthCheckState.MONITORING_DELAYED -> Triple(semantic.warning, Icons.Rounded.Schedule, "Delayed")
+        HealthCheckState.MONITORING_UNAVAILABLE -> Triple(semantic.critical, Icons.Rounded.Cancel, "Unavailable")
         HealthCheckState.DISABLED -> Triple(semantic.neutral, Icons.Rounded.PauseCircle, "Disabled")
         HealthCheckState.UNKNOWN -> Triple(semantic.info, Icons.AutoMirrored.Rounded.HelpOutline, "Pending")
     }

@@ -47,7 +47,13 @@ data class AppSettingsState(
     val journalIncludeByDefault: Boolean = true,
     val lastMonitoringEventMillis: Long = 0L,
     val lastNotificationDeliveredMillis: Long = 0L,
-    val lastRebootRecoveryMillis: Long = 0L
+    val lastRebootRecoveryMillis: Long = 0L,
+    val lastMonitoringAttemptMillis: Long = 0L,
+    val lastSuccessfulUsageQueryMillis: Long = 0L,
+    val lastSuccessfulEventProcessingMillis: Long = 0L,
+    val lastScheduleBoundaryMillis: Long = 0L,
+    val lastHealthWorkerRunMillis: Long = 0L,
+    val lastHealthWorkerSucceeded: Boolean = false
 ) {
     val isPinEnabled: Boolean get() = pinHash.isNotEmpty() && pinSalt.isNotEmpty()
 }
@@ -81,6 +87,12 @@ class PreferencesManager(private val context: Context) {
         val LAST_MONITORING_MILLIS = longPreferencesKey("last_monitoring_millis")
         val LAST_NOTIFICATION_MILLIS = longPreferencesKey("last_notification_millis")
         val LAST_REBOOT_RECOVERY_MILLIS = longPreferencesKey("last_reboot_recovery_millis")
+        val LAST_MONITORING_ATTEMPT_MILLIS = longPreferencesKey("last_monitoring_attempt_millis")
+        val LAST_USAGE_QUERY_MILLIS = longPreferencesKey("last_usage_query_millis")
+        val LAST_EVENT_PROCESSING_MILLIS = longPreferencesKey("last_event_processing_millis")
+        val LAST_SCHEDULE_BOUNDARY_MILLIS = longPreferencesKey("last_schedule_boundary_millis")
+        val LAST_HEALTH_WORKER_MILLIS = longPreferencesKey("last_health_worker_millis")
+        val LAST_HEALTH_WORKER_SUCCEEDED = booleanPreferencesKey("last_health_worker_succeeded")
     }
 
     val settingsFlow: Flow<AppSettingsState> = context.dataStore.data.map { prefs ->
@@ -111,7 +123,13 @@ class PreferencesManager(private val context: Context) {
             journalIncludeByDefault = prefs[Keys.JOURNAL_INCLUDE_DEFAULT] ?: true,
             lastMonitoringEventMillis = prefs[Keys.LAST_MONITORING_MILLIS] ?: 0L,
             lastNotificationDeliveredMillis = prefs[Keys.LAST_NOTIFICATION_MILLIS] ?: 0L,
-            lastRebootRecoveryMillis = prefs[Keys.LAST_REBOOT_RECOVERY_MILLIS] ?: 0L
+            lastRebootRecoveryMillis = prefs[Keys.LAST_REBOOT_RECOVERY_MILLIS] ?: 0L,
+            lastMonitoringAttemptMillis = prefs[Keys.LAST_MONITORING_ATTEMPT_MILLIS] ?: 0L,
+            lastSuccessfulUsageQueryMillis = prefs[Keys.LAST_USAGE_QUERY_MILLIS] ?: 0L,
+            lastSuccessfulEventProcessingMillis = prefs[Keys.LAST_EVENT_PROCESSING_MILLIS] ?: 0L,
+            lastScheduleBoundaryMillis = prefs[Keys.LAST_SCHEDULE_BOUNDARY_MILLIS] ?: 0L,
+            lastHealthWorkerRunMillis = prefs[Keys.LAST_HEALTH_WORKER_MILLIS] ?: 0L,
+            lastHealthWorkerSucceeded = prefs[Keys.LAST_HEALTH_WORKER_SUCCEEDED] ?: false
         )
     }
 
@@ -217,6 +235,33 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun recordRebootRecovery(millis: Long) {
         context.dataStore.edit { it[Keys.LAST_REBOOT_RECOVERY_MILLIS] = millis }
+    }
+
+    suspend fun recordMonitoringAttempt(
+        attemptMillis: Long,
+        usageQueryMillis: Long?,
+        eventProcessingMillis: Long?
+    ) {
+        context.dataStore.edit {
+            it[Keys.LAST_MONITORING_ATTEMPT_MILLIS] = attemptMillis
+            if (usageQueryMillis != null) {
+                it[Keys.LAST_USAGE_QUERY_MILLIS] = usageQueryMillis
+            }
+            if (eventProcessingMillis != null) {
+                it[Keys.LAST_EVENT_PROCESSING_MILLIS] = eventProcessingMillis
+            }
+        }
+    }
+
+    suspend fun recordScheduleBoundaryExecution(millis: Long) {
+        context.dataStore.edit { it[Keys.LAST_SCHEDULE_BOUNDARY_MILLIS] = millis }
+    }
+
+    suspend fun recordHealthWorkerRun(millis: Long, succeeded: Boolean) {
+        context.dataStore.edit {
+            it[Keys.LAST_HEALTH_WORKER_MILLIS] = millis
+            it[Keys.LAST_HEALTH_WORKER_SUCCEEDED] = succeeded
+        }
     }
 
     suspend fun resetAll() {

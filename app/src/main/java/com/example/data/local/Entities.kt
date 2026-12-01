@@ -40,6 +40,14 @@ enum class MessageCategoryType {
     CUSTOM
 }
 
+enum class MonitoringTrackingState {
+    ACTIVE_CONFIRMED,
+    ACTIVE_LAST_KNOWN,
+    INACTIVE_CONFIRMED,
+    UNKNOWN,
+    MONITORING_UNAVAILABLE
+}
+
 @Entity(tableName = "user_preferences")
 data class UserPreferencesEntity(
     @PrimaryKey val id: Int = 1,
@@ -128,7 +136,8 @@ data class NotificationEventEntity(
     val messageId: Long? = null,
     val messageTitle: String,
     val messageBody: String,
-    val userAction: String? = null // e.g., PAUSED, LEFT_APP, DISMISSED
+    val userAction: String? = null, // e.g., PAUSED, LEFT_APP, DISMISSED
+    val sessionId: String? = null
 )
 
 @Entity(tableName = "message_categories")
@@ -299,4 +308,26 @@ data class BackupMetadataEntity(
     val recordCount: Int,
     val isEncrypted: Boolean,
     val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "monitoring_session_state")
+data class MonitoringSessionStateEntity(
+    @PrimaryKey val id: Int = 1,
+    val trackingState: MonitoringTrackingState = MonitoringTrackingState.INACTIVE_CONFIRMED,
+    val activePackageName: String? = null,
+    val activeAppLabel: String? = null,
+    val activeClassName: String? = null,
+    val sessionId: String? = null,
+    val sessionStartMillis: Long = 0L,
+    val activeUsageEventId: Long? = null,
+    val lastSuccessfulMonitoringMillis: Long = 0L,
+    val lastObservedTransitionMillis: Long = 0L,
+    val lastObservedEventTimestampMillis: Long = 0L,
+    val lastPolledEndMillis: Long = 0L,
+    val protectionActiveWindow: Boolean = false,
+    val currentStage: Int = 0,
+    val lastReminderMillis: Long = 0L,
+    val lastExitedPackageName: String? = null,
+    val lastExitedAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
 )

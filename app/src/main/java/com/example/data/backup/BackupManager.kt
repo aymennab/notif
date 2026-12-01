@@ -5,6 +5,8 @@ import com.example.data.security.CryptoManager
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 @Serializable
 data class BackupSchedulePeriodDto(
@@ -177,6 +179,24 @@ object BackupManager {
                 TxtImportLinePreview(lineText = line, isDuplicate = isDup)
             }
             .toList()
+    }
+
+    const val MAX_IMPORT_BYTES = 5 * 1024 * 1024 // 5 MB safety cap for local backup/TXT imports
+
+    fun readStreamBounded(stream: InputStream, maxBytes: Int = MAX_IMPORT_BYTES): String {
+        val buffer = ByteArray(8192)
+        val out = ByteArrayOutputStream()
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            total += read
+            require(total <= maxBytes) {
+                "Selected file is too large (maximum ${maxBytes / (1024 * 1024)} MB)."
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toString(Charsets.UTF_8.name())
     }
 
     fun exportMessagesToTxt(messages: List<PersonalMessageEntity>): String =

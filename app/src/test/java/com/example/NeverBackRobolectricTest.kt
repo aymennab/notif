@@ -100,8 +100,8 @@ class NeverBackRobolectricTest {
             lastRebootRecoveryMillis = 0L
         )
         // Without Usage Access granted, it must never falsely report WORKING
-        assertEquals(HealthCheckState.NEEDS_ATTENTION, health.usageAccessState)
-        assertEquals(HealthCheckState.NEEDS_ATTENTION, health.monitoringServiceState)
+        assertEquals(HealthCheckState.PERMISSION_MISSING, health.usageAccessState)
+        assertEquals(HealthCheckState.MONITORING_UNAVAILABLE, health.monitoringServiceState)
         assertFalse(health.isProtectionCurrentlyActive)
     }
 

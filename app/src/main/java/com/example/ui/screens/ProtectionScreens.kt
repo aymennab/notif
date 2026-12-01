@@ -480,15 +480,30 @@ fun ProtectionHealthScreen(
                 CalmCard {
                     SectionHeader(
                         title = "System Diagnostic Status",
-                        subtitle = if (health?.isProtectionCurrentlyActive == true) {
-                            "Protection window is active and required permissions are granted."
-                        } else if (summaryState == HealthCheckState.DISABLED) {
-                            "Protection is currently turned off in Settings."
-                        } else if (summaryState == HealthCheckState.NEEDS_ATTENTION) {
-                            "One or more system permissions need attention before monitoring can operate."
-                        } else {
-                            "Monitoring is ready and waiting for the next scheduled period."
+                        subtitle = when {
+                            health?.isProtectionCurrentlyActive == true ->
+                                "Protection window is active and recent usage monitoring succeeded."
+                            summaryState == HealthCheckState.DISABLED ->
+                                "Protection is currently turned off in Settings."
+                            summaryState == HealthCheckState.PERMISSION_MISSING ->
+                                "Required permissions are missing. Monitoring cannot operate until granted."
+                            summaryState == HealthCheckState.MONITORING_UNAVAILABLE ->
+                                "Monitoring is unavailable because Usage Access is missing or revoked."
+                            summaryState == HealthCheckState.MONITORING_DELAYED ->
+                                "Monitoring has not run recently during this scheduled window. Background execution may be delayed."
+                            summaryState == HealthCheckState.NEEDS_ATTENTION ->
+                                "Check schedule, selected apps, exact alarm, or battery optimization settings."
+                            summaryState == HealthCheckState.UNKNOWN ->
+                                "Monitoring has not completed its initial verification cycle yet."
+                            else ->
+                                "Monitoring is configured and waiting for the next scheduled period."
                         }
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Last updated: ${formatTimestampOrNone(health?.lastUpdatedMillis ?: 0L)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -543,12 +558,18 @@ fun ProtectionHealthScreen(
                 CalmCard {
                     Text("Telemetry & Recovery Log", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(6.dp))
-                    Text("Schedule config: ${health?.scheduleState ?: HealthCheckState.UNKNOWN}", style = MaterialTheme.typography.bodySmall)
-                    Text("Monitoring health: ${health?.monitoringServiceState ?: HealthCheckState.UNKNOWN}", style = MaterialTheme.typography.bodySmall)
+                    Text("Schedule state: ${health?.scheduleState ?: HealthCheckState.UNKNOWN}", style = MaterialTheme.typography.bodySmall)
+                    Text("Monitoring state: ${health?.monitoringServiceState ?: HealthCheckState.UNKNOWN}", style = MaterialTheme.typography.bodySmall)
+                    Text("Tracking state: ${health?.trackingState ?: com.example.data.local.MonitoringTrackingState.UNKNOWN}", style = MaterialTheme.typography.bodySmall)
+                    Text("Background worker state: ${health?.workerState ?: HealthCheckState.UNKNOWN}", style = MaterialTheme.typography.bodySmall)
                     Text("Do Not Disturb active: ${if (health?.isDoNotDisturbActive == true) "Yes (alerts may be silenced)" else "No"}", style = MaterialTheme.typography.bodySmall)
-                    Text("Last monitoring event: ${formatTimestampOrNone(health?.lastMonitoringEventMillis ?: 0L)}", style = MaterialTheme.typography.bodySmall)
-                    Text("Last notification delivered: ${formatTimestampOrNone(health?.lastNotificationMillis ?: 0L)}", style = MaterialTheme.typography.bodySmall)
-                    Text("Last reboot recovery: ${formatTimestampOrNone(health?.lastRebootRecoveryMillis ?: 0L)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Last monitoring attempt: ${formatTimestampOrNone(health?.lastMonitoringAttemptMillis ?: 0L)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Last successful UsageStats query: ${formatTimestampOrNone(health?.lastSuccessfulUsageQueryMillis ?: 0L)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Last event processing cycle: ${formatTimestampOrNone(health?.lastSuccessfulEventProcessingMillis ?: 0L)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Last schedule boundary execution: ${formatTimestampOrNone(health?.lastScheduleBoundaryMillis ?: 0L)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Last health worker run: ${formatTimestampOrNone(health?.lastHealthWorkerRunMillis ?: 0L)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Last notification requested: ${formatTimestampOrNone(health?.lastNotificationMillis ?: 0L)} (OS/DND controls final delivery)", style = MaterialTheme.typography.bodySmall)
+                    Text("Last reboot/update recovery: ${formatTimestampOrNone(health?.lastRebootRecoveryMillis ?: 0L)}", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -567,6 +588,9 @@ private fun DiagnosticCheckCard(
     val (color, icon, label) = when (state) {
         HealthCheckState.WORKING -> Triple(semantic.success, Icons.Rounded.CheckCircle, "Working")
         HealthCheckState.NEEDS_ATTENTION -> Triple(semantic.warning, Icons.Rounded.Warning, "Needs attention")
+        HealthCheckState.PERMISSION_MISSING -> Triple(semantic.critical, Icons.Rounded.ErrorOutline, "Permission missing")
+        HealthCheckState.MONITORING_DELAYED -> Triple(semantic.warning, Icons.Rounded.Schedule, "Delayed")
+        HealthCheckState.MONITORING_UNAVAILABLE -> Triple(semantic.critical, Icons.Rounded.Cancel, "Unavailable")
         HealthCheckState.DISABLED -> Triple(semantic.neutral, Icons.Rounded.PauseCircle, "Disabled")
         HealthCheckState.UNKNOWN -> Triple(semantic.info, Icons.AutoMirrored.Rounded.HelpOutline, "Unknown")
     }

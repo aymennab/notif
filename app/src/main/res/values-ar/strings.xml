@@ -44,7 +44,7 @@
     <string name="activity_disclaimer">استخدام التطبيقات مؤشر تقني فقط ولا يحكم على التزامك الشخصي.</string>
     <string name="detected_openings">مرات الفتح المرصودة</string>
     <string name="estimated_duration">المدة التقديرية</string>
-    <string name="reminders_delivered">التنبيهات المرسلة</string>
+    <string name="reminders_delivered">التنبيهات المطلوبة</string>
     <string name="left_after_reminder">مغادرة بعد التنبيه</string>
 
     <!-- Daily Progress / System Status -->

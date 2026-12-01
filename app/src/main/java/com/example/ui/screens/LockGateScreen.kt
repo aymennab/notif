@@ -26,6 +26,15 @@ fun LockGateScreen(
     val context = LocalContext.current
     var pinInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var failedAttempts by remember { mutableIntStateOf(0) }
+    var cooldownSeconds by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(cooldownSeconds) {
+        if (cooldownSeconds > 0) {
+            kotlinx.coroutines.delay(1_000L)
+            cooldownSeconds -= 1
+        }
+    }
 
     LaunchedEffect(biometricEnabled) {
         if (biometricEnabled) {
@@ -77,24 +86,41 @@ fun LockGateScreen(
                     label = { Text("PIN") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
+                    enabled = cooldownSeconds == 0,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("lock_pin_input")
                 )
 
-                errorMessage?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (cooldownSeconds > 0) {
+                    Text(
+                        "Too many incorrect attempts. Try again in ${cooldownSeconds}s.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    errorMessage?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                 }
 
                 Button(
                     onClick = {
                         if (onVerifyPin(pinInput)) {
+                            failedAttempts = 0
                             onUnlocked()
                         } else {
-                            errorMessage = "Incorrect PIN. Please try again."
+                            failedAttempts += 1
+                            pinInput = ""
+                            if (failedAttempts >= 5) {
+                                cooldownSeconds = 15
+                                failedAttempts = 0
+                            } else {
+                                errorMessage = "Incorrect PIN. Please try again."
+                            }
                         }
                     },
-                    enabled = pinInput.length >= 4,
+                    enabled = pinInput.length >= 4 && cooldownSeconds == 0,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

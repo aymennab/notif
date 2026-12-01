@@ -3,6 +3,7 @@ package com.example
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -71,11 +72,9 @@ class MainActivity : FragmentActivity() {
             val selectedAudits by dashboardVm.selectedDayAudits.collectAsStateWithLifecycle()
             val protState by protectionVm.uiState.collectAsStateWithLifecycle()
             val toolsState by toolsVm.uiState.collectAsStateWithLifecycle()
+            val isSessionUnlocked by toolsVm.isSessionUnlocked.collectAsStateWithLifecycle()
             val settings = toolsState.settings
 
-            var isUnlocked by remember(settings.isPinEnabled) {
-                mutableStateOf(!settings.isPinEnabled)
-            }
             var showDailyReportQuickDialog by remember { mutableStateOf(false) }
 
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -101,11 +100,20 @@ class MainActivity : FragmentActivity() {
                 highContrast = settings.highContrast,
                 forceRtl = forceRtl
             ) {
-                if (!isUnlocked && settings.isPinEnabled) {
+                if (!toolsState.isSettingsLoaded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                } else if (settings.isPinEnabled && !isSessionUnlocked) {
                     LockGateScreen(
                         biometricEnabled = settings.biometricEnabled,
                         onVerifyPin = toolsVm::verifyPin,
-                        onUnlocked = { isUnlocked = true }
+                        onUnlocked = toolsVm::markSessionUnlocked
                     )
                 } else {
                     val navController = rememberNavController()
@@ -284,7 +292,8 @@ class MainActivity : FragmentActivity() {
                                                 onPrepareTxtPreview = toolsVm::prepareTxtImportPreview,
                                                 onClearTxtPreview = toolsVm::clearTxtImportPreview,
                                                 onConfirmTxtImport = toolsVm::confirmTxtImport,
-                                                onExportTxtContent = toolsVm::buildMessagesTxtExport
+                                                onExportTxtContent = toolsVm::buildMessagesTxtExport,
+                                                onImportError = toolsVm::reportStatusError
                                             )
                                         }
 
@@ -315,6 +324,7 @@ class MainActivity : FragmentActivity() {
                                                 onInspectBackup = toolsVm::inspectBackupContent,
                                                 onDismissBackupPreview = toolsVm::dismissBackupPreview,
                                                 onConfirmRestoreBackup = toolsVm::confirmRestoreBackup,
+                                                onImportError = toolsVm::reportStatusError,
                                                 onClearAllData = toolsVm::clearAllData,
                                                 onNavigateToSchedule = { navController.navigate(ScheduleRoute) },
                                                 onNavigateToSelectedApps = { navController.navigate(SelectedAppsRoute) },

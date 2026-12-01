@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.domain.ScheduleEngine
 import com.example.data.local.AppSettingsState
+import com.example.data.local.MonitoringSessionStateEntity
+import com.example.data.local.MonitoringTrackingState
 import com.example.data.local.SchedulePeriodEntity
 import com.example.data.local.SelectedApplicationEntity
 import com.example.data.local.SoundMode
@@ -31,6 +33,7 @@ data class ProtectionUiState(
     val isLoadingApps: Boolean = false,
     val appSearchQuery: String = "",
     val appFilterSelectedOnly: Boolean = false,
+    val monitoringSession: MonitoringSessionStateEntity? = null,
     val healthStatus: ProtectionHealthStatus? = null
 )
 
@@ -53,9 +56,10 @@ class ProtectionViewModel(
         repository.settingsFlow,
         repository.schedulePeriodsFlow,
         repository.selectedAppsFlow,
-        installedAppsFlow,
-        isLoadingAppsFlow
-    ) { settings, periods, selected, installed, loading ->
+        repository.monitoringSessionFlow,
+        combine(installedAppsFlow, isLoadingAppsFlow) { installed, loading -> installed to loading }
+    ) { settings, periods, selected, monSession, installedAndLoading ->
+        val (installed, loading) = installedAndLoading
         val grid = ScheduleEngine.buildWeeklyPreviewGrid(periods)
         val activeNow = ScheduleEngine.isProtectionActiveAt(periods, ZonedDateTime.now(), settings.protectionEnabled)
         val ctx = getApplication<Application>()
@@ -67,7 +71,16 @@ class ProtectionViewModel(
             isCurrentlyInActiveWindow = activeNow,
             lastMonitoringEventMillis = settings.lastMonitoringEventMillis,
             lastNotificationMillis = settings.lastNotificationDeliveredMillis,
-            lastRebootRecoveryMillis = settings.lastRebootRecoveryMillis
+            lastRebootRecoveryMillis = settings.lastRebootRecoveryMillis,
+            trackingState = monSession?.trackingState ?: MonitoringTrackingState.UNKNOWN,
+            lastMonitoringAttemptMillis = settings.lastMonitoringAttemptMillis,
+            lastSuccessfulUsageQueryMillis = settings.lastSuccessfulUsageQueryMillis,
+            lastSuccessfulEventProcessingMillis = settings.lastSuccessfulEventProcessingMillis,
+            lastScheduleBoundaryMillis = settings.lastScheduleBoundaryMillis,
+            lastHealthWorkerRunMillis = settings.lastHealthWorkerRunMillis,
+            lastHealthWorkerSucceeded = settings.lastHealthWorkerSucceeded,
+            repeatIntervalSeconds = settings.repeatIntervalSeconds,
+            nowMillis = System.currentTimeMillis()
         )
         ProtectionUiState(
             settings = settings,
@@ -77,6 +90,7 @@ class ProtectionViewModel(
             selectedApps = selected,
             installedApps = installed,
             isLoadingApps = loading,
+            monitoringSession = monSession,
             healthStatus = health
         )
     }.combine(appSearchFlow) { state, query ->
@@ -100,7 +114,16 @@ class ProtectionViewModel(
                 isCurrentlyInActiveWindow = activeNow,
                 lastMonitoringEventMillis = state.settings.lastMonitoringEventMillis,
                 lastNotificationMillis = state.settings.lastNotificationDeliveredMillis,
-                lastRebootRecoveryMillis = state.settings.lastRebootRecoveryMillis
+                lastRebootRecoveryMillis = state.settings.lastRebootRecoveryMillis,
+                trackingState = state.monitoringSession?.trackingState ?: MonitoringTrackingState.UNKNOWN,
+                lastMonitoringAttemptMillis = state.settings.lastMonitoringAttemptMillis,
+                lastSuccessfulUsageQueryMillis = state.settings.lastSuccessfulUsageQueryMillis,
+                lastSuccessfulEventProcessingMillis = state.settings.lastSuccessfulEventProcessingMillis,
+                lastScheduleBoundaryMillis = state.settings.lastScheduleBoundaryMillis,
+                lastHealthWorkerRunMillis = state.settings.lastHealthWorkerRunMillis,
+                lastHealthWorkerSucceeded = state.settings.lastHealthWorkerSucceeded,
+                repeatIntervalSeconds = state.settings.repeatIntervalSeconds,
+                nowMillis = System.currentTimeMillis()
             )
         )
     }.stateIn(
@@ -137,6 +160,7 @@ class ProtectionViewModel(
     fun toggleAppSelection(packageName: String, appLabel: String, selected: Boolean) {
         viewModelScope.launch {
             repository.toggleSelectedApp(packageName, appLabel, selected)
+            UsageMonitorEngine.evaluateAndIntervene(getApplication(), repository)
             ProtectionScheduler.syncAllSchedules(getApplication())
         }
     }
@@ -144,6 +168,7 @@ class ProtectionViewModel(
     fun saveSchedulePeriod(period: SchedulePeriodEntity) {
         viewModelScope.launch {
             repository.savePeriod(period)
+            UsageMonitorEngine.evaluateAndIntervene(getApplication(), repository)
             ProtectionScheduler.syncAllSchedules(getApplication())
         }
     }
@@ -151,6 +176,7 @@ class ProtectionViewModel(
     fun deleteSchedulePeriod(period: SchedulePeriodEntity) {
         viewModelScope.launch {
             repository.deletePeriod(period)
+            UsageMonitorEngine.evaluateAndIntervene(getApplication(), repository)
             ProtectionScheduler.syncAllSchedules(getApplication())
         }
     }
@@ -158,6 +184,7 @@ class ProtectionViewModel(
     fun setProtectionEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.preferencesManager.setProtectionEnabled(enabled)
+            UsageMonitorEngine.evaluateAndIntervene(getApplication(), repository)
             ProtectionScheduler.syncAllSchedules(getApplication())
         }
     }

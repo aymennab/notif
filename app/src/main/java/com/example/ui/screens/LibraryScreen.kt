@@ -18,14 +18,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.backup.BackupManager
 import com.example.data.local.MessageCategoryEntity
 import com.example.data.local.PersonalMessageEntity
 import com.example.ui.components.CalmCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.viewmodel.LibraryAndToolsUiState
-import java.io.BufferedReader
-import java.io.InputStreamReader
 
 @Composable
 fun LibraryScreen(
@@ -43,6 +42,7 @@ fun LibraryScreen(
     onClearTxtPreview: () -> Unit,
     onConfirmTxtImport: (Long, Int, Boolean) -> Unit,
     onExportTxtContent: () -> String,
+    onImportError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -58,13 +58,14 @@ fun LibraryScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let {
-            runCatching {
+            val readResult = runCatching {
                 context.contentResolver.openInputStream(it)?.use { stream ->
-                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
-                }
-            }.getOrNull()?.let { text ->
-                onPrepareTxtPreview(text)
+                    BackupManager.readStreamBounded(stream)
+                } ?: error("Unable to open selected file.")
             }
+            readResult
+                .onSuccess { text -> onPrepareTxtPreview(text) }
+                .onFailure { err -> onImportError(err.message ?: "Could not read text file.") }
         }
     }
 

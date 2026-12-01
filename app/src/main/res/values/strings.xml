@@ -44,7 +44,7 @@
     <string name="activity_disclaimer">App usage is telemetry only — it never decides your commitment.</string>
     <string name="detected_openings">Detected openings</string>
     <string name="estimated_duration">Estimated usage</string>
-    <string name="reminders_delivered">Reminders delivered</string>
+    <string name="reminders_delivered">Reminders requested</string>
     <string name="left_after_reminder">Left after reminder</string>
 
     <!-- Daily Progress / System Status -->

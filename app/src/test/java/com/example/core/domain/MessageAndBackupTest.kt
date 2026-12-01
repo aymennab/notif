@@ -6,6 +6,7 @@ import com.example.data.security.CryptoManager
 import com.example.system.AudioAlertPlayer
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayInputStream
 
 class MessageAndBackupTest {
 
@@ -94,5 +95,19 @@ class MessageAndBackupTest {
         assertTrue(txtLines[0].isDuplicate)
         assertFalse(txtLines[1].isDuplicate)
         assertTrue(txtLines[2].isDuplicate)
+    }
+
+    @Test
+    fun `bounded stream reader accepts valid content and rejects oversized streams`() {
+        val small = ByteArrayInputStream("hello\nworld".toByteArray(Charsets.UTF_8))
+        assertEquals("hello\nworld", BackupManager.readStreamBounded(small, maxBytes = 64))
+
+        val oversized = ByteArrayInputStream(ByteArray(128) { 'a'.code.toByte() })
+        try {
+            BackupManager.readStreamBounded(oversized, maxBytes = 64)
+            fail("Expected IllegalArgumentException for oversized input stream")
+        } catch (_: IllegalArgumentException) {
+            // Expected
+        }
     }
 }

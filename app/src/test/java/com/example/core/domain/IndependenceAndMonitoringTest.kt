@@ -119,4 +119,51 @@ class IndependenceAndMonitoringTest {
         UsageMonitorEngine.evaluateAndIntervene(context, repo)
         assertTrue(repo.allUsageEventsFlow.first().isEmpty())
     }
+
+    @Test
+    fun `backup restore sanitizes malformed dates and out-of-range schedule or stage fields`() = runTest {
+        NeverBackDatabase.seedDefaults(db)
+        val payload = com.example.data.backup.NeverBackBackupPayload(
+            pointsConfig = com.example.data.backup.BackupPointsConfigDto(confirmedDayPoints = -5, amberDayBonusPoints = 99999, lapseDayPoints = 0, unreportedDayPoints = 0),
+            schedulePeriods = listOf(
+                com.example.data.backup.BackupSchedulePeriodDto("Invalid", startMinuteOfDay = -10, endMinuteOfDay = 2000, daysOfWeekMask = 127, isEnabled = true),
+                com.example.data.backup.BackupSchedulePeriodDto("Valid", startMinuteOfDay = 60, endMinuteOfDay = 120, daysOfWeekMask = 0xFFFF, isEnabled = true)
+            ),
+            selectedApps = emptyList(),
+            categories = emptyList(),
+            messages = listOf(
+                com.example.data.backup.BackupMessageDto("Personal Reminders", stage = 99, title = "Hi", content = "Stay steady"),
+                com.example.data.backup.BackupMessageDto("Personal Reminders", stage = 1, title = "Blank", content = "   ")
+            ),
+            commitment = null,
+            dailyReports = listOf(
+                com.example.data.backup.BackupDailyReportDto("not-a-date", "MAINTAINED", false, "", "UTC", false, false, 1L, 1L),
+                com.example.data.backup.BackupDailyReportDto("2026-11-10", "MAINTAINED", false, "Clean", "UTC", false, false, 1L, 1L)
+            ),
+            achievements = emptyList(),
+            journalEntries = listOf(
+                com.example.data.backup.BackupJournalDto("bad-date", "Stress", "Skipped", true, 5, 1L),
+                com.example.data.backup.BackupJournalDto("2026-11-10", "Stress", "Paused", true, 99, 1L)
+            ),
+            alternativeActions = emptyList(),
+            bestStreak = -3
+        )
+
+        repo.restoreBackup(payload, replaceExisting = true)
+        val reports = repo.allReportsFlow.first()
+        assertEquals(1, reports.size)
+        assertEquals("2026-11-10", reports.first().localDate)
+
+        val msgs = repo.allMessagesFlow.first()
+        assertEquals(1, msgs.size)
+        assertEquals(5, msgs.first().stage)
+
+        val periods = repo.getAllPeriods()
+        assertEquals(1, periods.size)
+        assertEquals(0b1111111, periods.first().daysOfWeekMask)
+
+        val journals = repo.journalEntriesFlow.first()
+        assertEquals(1, journals.size)
+        assertEquals(5, journals.first().confidenceRating)
+    }
 }

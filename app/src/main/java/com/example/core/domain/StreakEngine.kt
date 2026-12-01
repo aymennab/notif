@@ -29,7 +29,11 @@ object StreakEngine {
         preferences: UserPreferencesEntity,
         existingAchievements: List<AchievementEntity>
     ): StreakEvaluationResult {
-        val sortedReports = reports.sortedBy { it.localDate }
+        val sortedReports = reports
+            .groupBy { it.localDate }
+            .values
+            .map { sameDate -> sameDate.maxByOrNull { it.updatedAtMillis } ?: sameDate.first() }
+            .sortedBy { it.localDate }
 
         var currentStreak = 0
         var bestStreak = 0

@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import com.example.data.backup.BackupManager
 import com.example.data.local.AppLanguage
 import com.example.data.local.SoundMode
 import com.example.data.local.VibrationPreset
@@ -30,8 +31,6 @@ import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.LibraryAndToolsUiState
 import com.example.ui.viewmodel.ProtectionUiState
 import kotlinx.coroutines.launch
-import java.io.BufferedReader
-import java.io.InputStreamReader
 
 @Composable
 fun SettingsScreen(
@@ -60,6 +59,7 @@ fun SettingsScreen(
     onInspectBackup: (String, String?) -> Unit,
     onDismissBackupPreview: () -> Unit,
     onConfirmRestoreBackup: (Boolean) -> Unit,
+    onImportError: (String) -> Unit = {},
     onClearAllData: () -> Unit,
     onNavigateToSchedule: () -> Unit,
     onNavigateToSelectedApps: () -> Unit,
@@ -118,13 +118,14 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let {
-            runCatching {
+            val readResult = runCatching {
                 context.contentResolver.openInputStream(it)?.use { stream ->
-                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
-                }
-            }.getOrNull()?.let { raw ->
-                onInspectBackup(raw, null)
+                    BackupManager.readStreamBounded(stream)
+                } ?: error("Unable to open selected file.")
             }
+            readResult
+                .onSuccess { raw -> onInspectBackup(raw, null) }
+                .onFailure { err -> onImportError(err.message ?: "Could not read backup file.") }
         }
     }
 
@@ -568,7 +569,14 @@ fun SettingsScreen(
                     )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Prefer encrypted backups", style = MaterialTheme.typography.bodyMedium)
+                    Column(Modifier.weight(1f)) {
+                        Text("Prefer encrypted backups", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Highlights encrypted .nbk export as the primary backup option",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Switch(checked = settings.encryptBackupsByDefault, onCheckedChange = onSetEncryptBackupsDefault)
                 }
             }
@@ -579,14 +587,25 @@ fun SettingsScreen(
             SectionHeader("Backup & Restore", "Full JSON, encrypted .nbk backup, and duplicate-safe restore")
             CalmCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { jsonExportLauncher.launch("neverback_backup.json") },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    ) { Text("Export JSON") }
-                    Button(
-                        onClick = { showEncryptExportPassDialog = true },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    ) { Text("Export Encrypted") }
+                    if (settings.encryptBackupsByDefault) {
+                        OutlinedButton(
+                            onClick = { jsonExportLauncher.launch("neverback_backup.json") },
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                        ) { Text("Export JSON") }
+                        Button(
+                            onClick = { showEncryptExportPassDialog = true },
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                        ) { Text("Export Encrypted") }
+                    } else {
+                        Button(
+                            onClick = { jsonExportLauncher.launch("neverback_backup.json") },
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                        ) { Text("Export JSON") }
+                        OutlinedButton(
+                            onClick = { showEncryptExportPassDialog = true },
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                        ) { Text("Export Encrypted") }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

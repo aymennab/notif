@@ -87,6 +87,7 @@ object NotificationHelper {
     fun showInterventionNotification(
         context: Context,
         notificationEventId: Long,
+        sessionId: String?,
         appLabel: String,
         message: SelectedInterventionMessage,
         soundMode: SoundMode,
@@ -126,6 +127,9 @@ object NotificationHelper {
         val leftAppIntent = Intent(context, InterventionActionReceiver::class.java).apply {
             action = InterventionActionReceiver.ACTION_LEFT_APP
             putExtra(InterventionActionReceiver.EXTRA_EVENT_ID, notificationEventId)
+            if (sessionId != null) {
+                putExtra(InterventionActionReceiver.EXTRA_SESSION_ID, sessionId)
+            }
         }
         val leftAppPendingIntent = PendingIntent.getBroadcast(
             context,
@@ -137,6 +141,9 @@ object NotificationHelper {
         val dismissIntent = Intent(context, InterventionActionReceiver::class.java).apply {
             action = InterventionActionReceiver.ACTION_DISMISS
             putExtra(InterventionActionReceiver.EXTRA_EVENT_ID, notificationEventId)
+            if (sessionId != null) {
+                putExtra(InterventionActionReceiver.EXTRA_SESSION_ID, sessionId)
+            }
         }
         val dismissPendingIntent = PendingIntent.getBroadcast(
             context,

@@ -412,7 +412,7 @@ private fun DayDetailSheetContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "Reminders delivered: ${detail.notifications.size}",
+                text = "Reminders requested: ${detail.notifications.size}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

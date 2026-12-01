@@ -84,9 +84,11 @@ class DashboardViewModel(
         repository.schedulePeriodsFlow,
         repository.selectedAppsFlow,
         repository.userPointsConfigFlow,
-        repository.independenceMetricFlow
-    ) { settings, periods, apps, pointsConfig, indMetric ->
-        ConfigBundle(settings, periods, apps, pointsConfig, indMetric)
+        combine(repository.independenceMetricFlow, repository.monitoringSessionFlow) { indMetric, monSession ->
+            indMetric to monSession
+        }
+    ) { settings, periods, apps, pointsConfig, indAndSession ->
+        ConfigBundle(settings, periods, apps, pointsConfig, indAndSession.first, indAndSession.second)
     }
 
     val uiState: StateFlow<DashboardUiState> = combine(
@@ -129,6 +131,7 @@ class DashboardViewModel(
             ZonedDateTime.now(),
             cfg.settings.protectionEnabled
         )
+        val nowMillis = System.currentTimeMillis()
         val health = PermissionHelper.buildProtectionHealthStatus(
             context = ctx,
             protectionMasterEnabled = cfg.settings.protectionEnabled,
@@ -137,7 +140,16 @@ class DashboardViewModel(
             isCurrentlyInActiveWindow = isActiveNow,
             lastMonitoringEventMillis = cfg.settings.lastMonitoringEventMillis,
             lastNotificationMillis = cfg.settings.lastNotificationDeliveredMillis,
-            lastRebootRecoveryMillis = cfg.settings.lastRebootRecoveryMillis
+            lastRebootRecoveryMillis = cfg.settings.lastRebootRecoveryMillis,
+            trackingState = cfg.monitoringSession?.trackingState ?: MonitoringTrackingState.UNKNOWN,
+            lastMonitoringAttemptMillis = cfg.settings.lastMonitoringAttemptMillis,
+            lastSuccessfulUsageQueryMillis = cfg.settings.lastSuccessfulUsageQueryMillis,
+            lastSuccessfulEventProcessingMillis = cfg.settings.lastSuccessfulEventProcessingMillis,
+            lastScheduleBoundaryMillis = cfg.settings.lastScheduleBoundaryMillis,
+            lastHealthWorkerRunMillis = cfg.settings.lastHealthWorkerRunMillis,
+            lastHealthWorkerSucceeded = cfg.settings.lastHealthWorkerSucceeded,
+            repeatIntervalSeconds = cfg.settings.repeatIntervalSeconds,
+            nowMillis = nowMillis
         )
 
         val indSummary = repository.computeIndependenceSummary(
@@ -286,6 +298,7 @@ class DashboardViewModel(
         val periods: List<SchedulePeriodEntity>,
         val apps: List<SelectedApplicationEntity>,
         val pointsConfig: UserPreferencesEntity,
-        val indMetric: IndependenceMetricEntity?
+        val indMetric: IndependenceMetricEntity?,
+        val monitoringSession: MonitoringSessionStateEntity?
     )
 }

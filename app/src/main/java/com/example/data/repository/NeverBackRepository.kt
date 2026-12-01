@@ -8,11 +8,13 @@ import com.example.core.domain.MessageRotationEngine
 import com.example.core.domain.ScheduleEngine
 import com.example.core.domain.SelectedInterventionMessage
 import com.example.core.domain.StreakEngine
+import com.example.core.domain.UsageProcessingResult
 import com.example.data.backup.*
 import com.example.data.local.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -29,6 +31,7 @@ class NeverBackRepository(
     private val commitReportDao = db.commitmentAndReportDao()
     private val streakDao = db.streakAndAchievementDao()
     private val toolsDao = db.selfControlToolsDao()
+    private val monitoringSessionDao = db.monitoringSessionDao()
 
     val settingsFlow: Flow<AppSettingsState> = preferencesManager.settingsFlow
     val userPointsConfigFlow: Flow<UserPreferencesEntity> =
@@ -50,6 +53,7 @@ class NeverBackRepository(
     val journalEntriesFlow: Flow<List<TriggerJournalEntryEntity>> = toolsDao.observeJournalEntries()
     val alternativeActionsFlow: Flow<List<AlternativeActionEntity>> = toolsDao.observeAlternativeActions()
     val independenceMetricFlow: Flow<IndependenceMetricEntity?> = toolsDao.observeIndependenceMetric()
+    val monitoringSessionFlow: Flow<MonitoringSessionStateEntity?> = monitoringSessionDao.observeState()
 
     fun observeReportForDate(localDate: String): Flow<DailyReportEntity?> =
         commitReportDao.observeReportForDate(localDate)
@@ -232,14 +236,155 @@ class NeverBackRepository(
 
     suspend fun getSelectedApps(): List<SelectedApplicationEntity> = selectedAppDao.getSelectedApps()
 
-    // Usage & notification telemetry
+    // Monitoring state & usage/notification telemetry
+    suspend fun getMonitoringSessionState(): MonitoringSessionStateEntity =
+        monitoringSessionDao.getState() ?: MonitoringSessionStateEntity()
+
+    suspend fun applyMonitoringResult(
+        result: UsageProcessingResult,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long? {
+        var resolvedActiveUsageId: Long? = result.activeSession?.existingUsageEventId
+        var newMonitoringTimestamp: Long? = null
+
+        db.withTransaction {
+            var shouldRecalculate = false
+
+            for (closed in result.closedSessions) {
+                val existing = closed.usageEventId?.let { usageNotifDao.getUsageEventById(it) }
+                    ?: usageNotifDao.findByPkgAndTime(closed.packageName, closed.openedAtMillis)
+                if (existing != null) {
+                    usageNotifDao.updateUsageEvent(
+                        existing.copy(
+                            exitedAtMillis = closed.exitedAtMillis,
+                            estimatedDurationSeconds = closed.estimatedDurationSeconds,
+                            isEstimated = true,
+                            leftAfterReminder = closed.leftAfterReminder || (existing.leftAfterReminder == true),
+                            reminderDisplayed = closed.reminderDisplayed || existing.reminderDisplayed,
+                            reminderStage = maxOf(existing.reminderStage, closed.reminderStage)
+                        )
+                    )
+                } else {
+                    val closedLocalDate = Instant.ofEpochMilli(closed.openedAtMillis)
+                        .atZone(zoneId).toLocalDate().toString()
+                    usageNotifDao.insertUsageEvent(
+                        AppUsageEventEntity(
+                            packageName = closed.packageName,
+                            appLabel = closed.appLabel,
+                            localDate = closedLocalDate,
+                            openedAtMillis = closed.openedAtMillis,
+                            exitedAtMillis = closed.exitedAtMillis,
+                            estimatedDurationSeconds = closed.estimatedDurationSeconds,
+                            isEstimated = true,
+                            reminderDisplayed = closed.reminderDisplayed,
+                            reminderStage = closed.reminderStage,
+                            leftAfterReminder = closed.leftAfterReminder,
+                            returnedToApp = closed.returnedToApp
+                        )
+                    )
+                    val report = commitReportDao.getReportForDate(closedLocalDate)
+                    if (report != null && !report.hadSelectedAppActivity) {
+                        commitReportDao.upsertReport(report.copy(hadSelectedAppActivity = true))
+                        shouldRecalculate = true
+                    }
+                    newMonitoringTimestamp = maxOf(newMonitoringTimestamp ?: 0L, closed.openedAtMillis)
+                }
+            }
+
+            val active = result.activeSession
+            if (active != null) {
+                val existing = active.existingUsageEventId?.let { usageNotifDao.getUsageEventById(it) }
+                    ?: usageNotifDao.findByPkgAndTime(active.packageName, active.openedAtMillis)
+                if (existing == null) {
+                    val activeLocalDate = Instant.ofEpochMilli(active.openedAtMillis)
+                        .atZone(zoneId).toLocalDate().toString()
+                    resolvedActiveUsageId = usageNotifDao.insertUsageEvent(
+                        AppUsageEventEntity(
+                            packageName = active.packageName,
+                            appLabel = active.appLabel,
+                            localDate = activeLocalDate,
+                            openedAtMillis = active.openedAtMillis,
+                            estimatedDurationSeconds = active.estimatedDurationSeconds,
+                            isEstimated = true,
+                            reminderDisplayed = false,
+                            reminderStage = 0,
+                            returnedToApp = active.returnedToApp
+                        )
+                    )
+                    val report = commitReportDao.getReportForDate(activeLocalDate)
+                    if (report != null && !report.hadSelectedAppActivity) {
+                        commitReportDao.upsertReport(report.copy(hadSelectedAppActivity = true))
+                        shouldRecalculate = true
+                    }
+                    newMonitoringTimestamp = maxOf(newMonitoringTimestamp ?: 0L, active.openedAtMillis)
+                } else {
+                    resolvedActiveUsageId = existing.id
+                    usageNotifDao.updateUsageEvent(
+                        existing.copy(
+                            estimatedDurationSeconds = active.estimatedDurationSeconds
+                        )
+                    )
+                }
+            }
+
+            if (shouldRecalculate) {
+                recalculateStreaksAndAchievementsInternal()
+            }
+
+            monitoringSessionDao.upsertState(
+                result.nextState.copy(activeUsageEventId = resolvedActiveUsageId)
+            )
+        }
+
+        newMonitoringTimestamp?.let { preferencesManager.recordMonitoringEvent(it) }
+        return resolvedActiveUsageId
+    }
+
+    suspend fun recordNotificationRequested(
+        event: NotificationEventEntity,
+        sessionId: String,
+        nextStage: Int,
+        requestedAtMillis: Long,
+        activeUsageEventId: Long?
+    ): Long {
+        val notifId = db.withTransaction {
+            val id = usageNotifDao.insertNotificationEvent(event.copy(sessionId = sessionId))
+            if (activeUsageEventId != null) {
+                usageNotifDao.getUsageEventById(activeUsageEventId)?.let { usage ->
+                    usageNotifDao.updateUsageEvent(
+                        usage.copy(
+                            reminderDisplayed = true,
+                            reminderStage = maxOf(usage.reminderStage, nextStage)
+                        )
+                    )
+                }
+            }
+            val currentState = monitoringSessionDao.getState()
+            if (currentState != null && currentState.sessionId == sessionId) {
+                monitoringSessionDao.upsertState(
+                    currentState.copy(
+                        currentStage = nextStage,
+                        lastReminderMillis = requestedAtMillis,
+                        updatedAtMillis = requestedAtMillis
+                    )
+                )
+            }
+            id
+        }
+        preferencesManager.recordNotificationDelivered(requestedAtMillis)
+        return notifId
+    }
+
     suspend fun recordAppUsageEvent(event: AppUsageEventEntity): Long {
-        val id = usageNotifDao.insertUsageEvent(event)
-        // If today already has a MAINTAINED report, update its hadSelectedAppActivity flag cleanly
-        val report = commitReportDao.getReportForDate(event.localDate)
-        if (report != null && !report.hadSelectedAppActivity) {
-            commitReportDao.upsertReport(report.copy(hadSelectedAppActivity = true))
-            recalculateStreaksAndAchievements()
+        val id = db.withTransaction {
+            val insertedId = usageNotifDao.insertUsageEvent(event)
+            // Telemetry flag updates Amber visual state only; never changes user commitment status
+            val report = commitReportDao.getReportForDate(event.localDate)
+            if (report != null && !report.hadSelectedAppActivity) {
+                commitReportDao.upsertReport(report.copy(hadSelectedAppActivity = true))
+                recalculateStreaksAndAchievementsInternal()
+            }
+            insertedId
         }
         preferencesManager.recordMonitoringEvent(event.openedAtMillis)
         return id
@@ -258,16 +403,64 @@ class NeverBackRepository(
         return id
     }
 
-    suspend fun markNotificationAction(notificationId: Long, action: String) {
-        usageNotifDao.updateNotificationAction(notificationId, action)
-        if (action == "LEFT_APP" || action == "PAUSED") {
-            val current = toolsDao.getIndependenceMetric() ?: IndependenceMetricEntity()
-            toolsDao.upsertIndependenceMetric(
-                current.copy(
-                    decisionsAfterReminderCount = current.decisionsAfterReminderCount + 1,
-                    updatedAtMillis = System.currentTimeMillis()
+    suspend fun markNotificationAction(
+        notificationId: Long,
+        action: String,
+        sessionId: String? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        db.withTransaction {
+            val existingNotif = usageNotifDao.getNotificationEventById(notificationId) ?: return@withTransaction
+            val wasUnacted = existingNotif.userAction == null
+            usageNotifDao.updateNotificationAction(notificationId, action)
+
+            if (wasUnacted && (action == "LEFT_APP" || action == "PAUSED")) {
+                val currentMetric = toolsDao.getIndependenceMetric() ?: IndependenceMetricEntity()
+                toolsDao.upsertIndependenceMetric(
+                    currentMetric.copy(
+                        decisionsAfterReminderCount = currentMetric.decisionsAfterReminderCount + 1,
+                        updatedAtMillis = nowMillis
+                    )
                 )
-            )
+            }
+
+            if (action == "LEFT_APP") {
+                val state = monitoringSessionDao.getState()
+                val matchesActiveSession = state != null &&
+                    state.sessionId != null &&
+                    (sessionId == null || state.sessionId == sessionId)
+                if (matchesActiveSession && state != null) {
+                    val activeUsage = state.activeUsageEventId?.let { usageNotifDao.getUsageEventById(it) }
+                    if (activeUsage != null) {
+                        val exitTs = maxOf(activeUsage.openedAtMillis + 1000L, nowMillis)
+                        val estSec = ((exitTs - activeUsage.openedAtMillis) / 1000L).coerceAtLeast(1L)
+                        usageNotifDao.updateUsageEvent(
+                            activeUsage.copy(
+                                exitedAtMillis = exitTs,
+                                estimatedDurationSeconds = estSec,
+                                isEstimated = true,
+                                leftAfterReminder = true
+                            )
+                        )
+                    }
+                    monitoringSessionDao.upsertState(
+                        state.copy(
+                            trackingState = MonitoringTrackingState.INACTIVE_CONFIRMED,
+                            activePackageName = null,
+                            activeAppLabel = null,
+                            activeClassName = null,
+                            sessionId = null,
+                            sessionStartMillis = 0L,
+                            activeUsageEventId = null,
+                            currentStage = 0,
+                            lastReminderMillis = 0L,
+                            lastExitedPackageName = state.activePackageName,
+                            lastExitedAtMillis = nowMillis,
+                            updatedAtMillis = nowMillis
+                        )
+                    )
+                }
+            }
         }
     }
 
@@ -530,70 +723,101 @@ class NeverBackRepository(
             prefsDao.upsert(
                 UserPreferencesEntity(
                     id = 1,
-                    confirmedDayPoints = payload.pointsConfig.confirmedDayPoints,
-                    amberDayBonusPoints = payload.pointsConfig.amberDayBonusPoints,
-                    lapseDayPoints = payload.pointsConfig.lapseDayPoints,
-                    unreportedDayPoints = payload.pointsConfig.unreportedDayPoints
+                    confirmedDayPoints = payload.pointsConfig.confirmedDayPoints.coerceIn(0, 1000),
+                    amberDayBonusPoints = payload.pointsConfig.amberDayBonusPoints.coerceIn(0, 1000),
+                    lapseDayPoints = payload.pointsConfig.lapseDayPoints.coerceIn(0, 1000),
+                    unreportedDayPoints = payload.pointsConfig.unreportedDayPoints.coerceIn(0, 1000)
                 )
             )
 
             // Ensure schedule parent exists
             scheduleDao.insertSchedule(ProtectionScheduleEntity(id = 1L, name = "Default Protection", isEnabled = true))
             val existingPeriodKeys = scheduleDao.getAllPeriods().map { "${it.startMinuteOfDay}-${it.endMinuteOfDay}-${it.daysOfWeekMask}" }.toMutableSet()
-            payload.schedulePeriods.forEach { p ->
-                val key = "${p.startMinuteOfDay}-${p.endMinuteOfDay}-${p.daysOfWeekMask}"
-                if (replaceExisting || existingPeriodKeys.add(key)) {
-                    scheduleDao.insertPeriod(
-                        SchedulePeriodEntity(
-                            scheduleId = 1L,
-                            label = p.label,
-                            startMinuteOfDay = p.startMinuteOfDay,
-                            endMinuteOfDay = p.endMinuteOfDay,
-                            daysOfWeekMask = p.daysOfWeekMask,
-                            isEnabled = p.isEnabled
+            payload.schedulePeriods
+                .filter { it.startMinuteOfDay in 0..1439 && it.endMinuteOfDay in 0..1439 }
+                .forEach { p ->
+                    val safeMask = p.daysOfWeekMask and 0b1111111
+                    val key = "${p.startMinuteOfDay}-${p.endMinuteOfDay}-$safeMask"
+                    if (replaceExisting || existingPeriodKeys.add(key)) {
+                        scheduleDao.insertPeriod(
+                            SchedulePeriodEntity(
+                                scheduleId = 1L,
+                                label = p.label.trim().take(80).ifEmpty { "Protection Period" },
+                                startMinuteOfDay = p.startMinuteOfDay,
+                                endMinuteOfDay = p.endMinuteOfDay,
+                                daysOfWeekMask = safeMask,
+                                isEnabled = p.isEnabled
+                            )
+                        )
+                    }
+                }
+
+            payload.selectedApps
+                .filter { it.packageName.isNotBlank() }
+                .forEach {
+                    selectedAppDao.upsert(
+                        SelectedApplicationEntity(
+                            packageName = it.packageName.trim(),
+                            appLabel = it.appLabel.trim().ifEmpty { it.packageName.trim() },
+                            isSelected = it.isSelected
                         )
                     )
                 }
-            }
-
-            payload.selectedApps.forEach {
-                selectedAppDao.upsert(SelectedApplicationEntity(it.packageName, it.appLabel, it.isSelected))
-            }
 
             // Categories
             val existingCats = messageDao.getCategories().associateBy { it.name }.toMutableMap()
-            payload.categories.forEach { c ->
-                if (!existingCats.containsKey(c.name)) {
-                    val type = MessageCategoryType.entries.firstOrNull { it.name == c.type } ?: MessageCategoryType.CUSTOM
-                    val id = messageDao.insertCategory(MessageCategoryEntity(name = c.name, nameAr = c.nameAr, type = type, isSystem = c.isSystem, sortOrder = c.sortOrder))
-                    existingCats[c.name] = MessageCategoryEntity(id = id, name = c.name, nameAr = c.nameAr, type = type, isSystem = c.isSystem, sortOrder = c.sortOrder)
+            payload.categories
+                .filter { it.name.isNotBlank() }
+                .forEach { c ->
+                    val safeName = c.name.trim()
+                    if (!existingCats.containsKey(safeName)) {
+                        val type = MessageCategoryType.entries.firstOrNull { it.name == c.type } ?: MessageCategoryType.CUSTOM
+                        val id = messageDao.insertCategory(
+                            MessageCategoryEntity(
+                                name = safeName,
+                                nameAr = c.nameAr.ifBlank { safeName },
+                                type = type,
+                                isSystem = c.isSystem,
+                                sortOrder = c.sortOrder.coerceAtLeast(0)
+                            )
+                        )
+                        existingCats[safeName] = MessageCategoryEntity(
+                            id = id,
+                            name = safeName,
+                            nameAr = c.nameAr.ifBlank { safeName },
+                            type = type,
+                            isSystem = c.isSystem,
+                            sortOrder = c.sortOrder.coerceAtLeast(0)
+                        )
+                    }
                 }
-            }
             val fallbackCatId = existingCats.values.firstOrNull()?.id ?: messageDao.insertCategory(
                 MessageCategoryEntity(name = "Personal Reminders", nameAr = "تذكيرات شخصية", type = MessageCategoryType.PERSONAL_REMINDERS)
             )
             val existingMsgs = messageDao.getAllMessages().map { it.content.trim().lowercase() }.toMutableSet()
-            payload.messages.forEach { m ->
-                if (replaceExisting || existingMsgs.add(m.content.trim().lowercase())) {
-                    val catId = existingCats[m.categoryName]?.id ?: fallbackCatId
-                    messageDao.insertMessage(
-                        PersonalMessageEntity(
-                            categoryId = catId,
-                            stage = m.stage,
-                            title = m.title,
-                            content = m.content,
-                            translation = m.translation,
-                            surahName = m.surahName,
-                            ayahNumber = m.ayahNumber,
-                            verifiedSource = m.verifiedSource,
-                            priority = m.priority,
-                            sortOrder = m.sortOrder,
-                            isEnabled = m.isEnabled,
-                            isPrivate = m.isPrivate
+            payload.messages
+                .filter { it.content.isNotBlank() }
+                .forEach { m ->
+                    if (replaceExisting || existingMsgs.add(m.content.trim().lowercase())) {
+                        val catId = existingCats[m.categoryName.trim()]?.id ?: fallbackCatId
+                        messageDao.insertMessage(
+                            PersonalMessageEntity(
+                                categoryId = catId,
+                                stage = m.stage.coerceIn(1, 5),
+                                title = m.title.trim().ifEmpty { "Reminder" },
+                                content = m.content.trim(),
+                                translation = m.translation,
+                                surahName = m.surahName,
+                                ayahNumber = m.ayahNumber,
+                                verifiedSource = m.verifiedSource,
+                                priority = m.priority.coerceIn(1, 10),
+                                sortOrder = m.sortOrder.coerceAtLeast(0),
+                                isEnabled = m.isEnabled,
+                                isPrivate = m.isPrivate
+                            )
                         )
-                    )
+                    }
                 }
-            }
 
             payload.commitment?.let { c ->
                 commitReportDao.upsertCommitment(
@@ -609,64 +833,78 @@ class NeverBackRepository(
             }
 
             val existingDates = commitReportDao.getAllReports().map { it.localDate }.toMutableSet()
-            payload.dailyReports.forEach { r ->
-                if (replaceExisting || existingDates.add(r.localDate)) {
-                    val status = CommitmentReportStatus.entries.firstOrNull { it.name == r.status } ?: CommitmentReportStatus.UNSURE_OR_SKIPPED
-                    commitReportDao.upsertReport(
-                        DailyReportEntity(
-                            localDate = r.localDate,
-                            status = status,
-                            hadSelectedAppActivity = r.hadSelectedAppActivity,
-                            note = r.note,
-                            timeZoneId = r.timeZoneId,
-                            isLateReport = r.isLateReport,
-                            isEdited = r.isEdited,
-                            reportedAtMillis = r.reportedAtMillis,
-                            updatedAtMillis = r.updatedAtMillis
+            payload.dailyReports
+                .filter { runCatching { LocalDate.parse(it.localDate) }.isSuccess }
+                .forEach { r ->
+                    if (replaceExisting || existingDates.add(r.localDate)) {
+                        val status = CommitmentReportStatus.entries.firstOrNull { it.name == r.status } ?: CommitmentReportStatus.UNSURE_OR_SKIPPED
+                        commitReportDao.upsertReport(
+                            DailyReportEntity(
+                                localDate = r.localDate,
+                                status = status,
+                                hadSelectedAppActivity = r.hadSelectedAppActivity,
+                                note = r.note,
+                                timeZoneId = r.timeZoneId.ifBlank { ZoneId.systemDefault().id },
+                                isLateReport = r.isLateReport,
+                                isEdited = r.isEdited,
+                                reportedAtMillis = r.reportedAtMillis.coerceAtLeast(0L),
+                                updatedAtMillis = r.updatedAtMillis.coerceAtLeast(0L)
+                            )
+                        )
+                    }
+                }
+
+            payload.achievements
+                .filter { it.milestoneDays > 0 && it.title.isNotBlank() }
+                .forEach { a ->
+                    streakDao.upsertAchievement(
+                        AchievementEntity(
+                            title = a.title.trim(),
+                            titleAr = a.titleAr.ifBlank { a.title.trim() },
+                            description = a.description,
+                            descriptionAr = a.descriptionAr,
+                            milestoneDays = a.milestoneDays,
+                            isUnlocked = a.isUnlocked,
+                            unlockedAtMillis = a.unlockedAtMillis,
+                            isCustomFutureMilestone = a.isCustomFutureMilestone
                         )
                     )
                 }
-            }
 
-            payload.achievements.forEach { a ->
-                streakDao.upsertAchievement(
-                    AchievementEntity(
-                        title = a.title,
-                        titleAr = a.titleAr,
-                        description = a.description,
-                        descriptionAr = a.descriptionAr,
-                        milestoneDays = a.milestoneDays,
-                        isUnlocked = a.isUnlocked,
-                        unlockedAtMillis = a.unlockedAtMillis,
-                        isCustomFutureMilestone = a.isCustomFutureMilestone
-                    )
-                )
-            }
-
-            payload.journalEntries.forEach { j ->
-                toolsDao.insertJournalEntry(
-                    TriggerJournalEntryEntity(
-                        localDate = j.localDate,
-                        triggerCategory = j.triggerCategory,
-                        note = j.note,
-                        madeConsciousPause = j.madeConsciousPause,
-                        confidenceRating = j.confidenceRating,
-                        createdAtMillis = j.createdAtMillis
-                    )
-                )
-            }
-
-            val existingActions = toolsDao.getAllAlternativeActions().map { it.title.trim().lowercase() }.toMutableSet()
-            payload.alternativeActions.forEach { a ->
-                if (replaceExisting || existingActions.add(a.title.trim().lowercase())) {
-                    toolsDao.insertAlternativeAction(
-                        AlternativeActionEntity(title = a.title, titleAr = a.titleAr, category = a.category, isEnabled = a.isEnabled, sortOrder = a.sortOrder)
+            payload.journalEntries
+                .filter { runCatching { LocalDate.parse(it.localDate) }.isSuccess }
+                .forEach { j ->
+                    toolsDao.insertJournalEntry(
+                        TriggerJournalEntryEntity(
+                            localDate = j.localDate,
+                            triggerCategory = j.triggerCategory.ifBlank { "General" },
+                            note = j.note,
+                            madeConsciousPause = j.madeConsciousPause,
+                            confidenceRating = j.confidenceRating?.coerceIn(1, 5),
+                            createdAtMillis = j.createdAtMillis.coerceAtLeast(0L)
+                        )
                     )
                 }
-            }
+
+            val existingActions = toolsDao.getAllAlternativeActions().map { it.title.trim().lowercase() }.toMutableSet()
+            payload.alternativeActions
+                .filter { it.title.isNotBlank() }
+                .forEach { a ->
+                    if (replaceExisting || existingActions.add(a.title.trim().lowercase())) {
+                        toolsDao.insertAlternativeAction(
+                            AlternativeActionEntity(
+                                title = a.title.trim(),
+                                titleAr = a.titleAr.ifBlank { a.title.trim() },
+                                category = a.category.ifBlank { "Mindfulness" },
+                                isEnabled = a.isEnabled,
+                                sortOrder = a.sortOrder.coerceAtLeast(0)
+                            )
+                        )
+                    }
+                }
 
             val existingRecord = streakDao.getStreakRecord() ?: StreakRecordEntity()
-            streakDao.upsertStreakRecord(existingRecord.copy(bestStreak = maxOf(existingRecord.bestStreak, payload.bestStreak)))
+            streakDao.upsertStreakRecord(existingRecord.copy(bestStreak = maxOf(existingRecord.bestStreak, payload.bestStreak.coerceAtLeast(0))))
             recalculateStreaksAndAchievementsInternal()
             toolsDao.insertBackupMetadata(
                 BackupMetadataEntity(
@@ -700,6 +938,7 @@ class NeverBackRepository(
             toolsDao.clearJournalEntries()
             toolsDao.clearAlternativeActions()
             toolsDao.upsertIndependenceMetric(IndependenceMetricEntity())
+            monitoringSessionDao.clear()
             NeverBackDatabase.seedDefaults(db)
         }
         preferencesManager.resetAll()

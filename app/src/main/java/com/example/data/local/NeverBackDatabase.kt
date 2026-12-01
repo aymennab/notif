@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,13 @@ class NeverBackTypeConverters {
     @TypeConverter
     fun toIndependenceStage(value: String): IndependenceStage =
         IndependenceStage.entries.firstOrNull { it.name == value } ?: IndependenceStage.AWARENESS
+
+    @TypeConverter
+    fun fromMonitoringTrackingState(value: MonitoringTrackingState): String = value.name
+
+    @TypeConverter
+    fun toMonitoringTrackingState(value: String): MonitoringTrackingState =
+        MonitoringTrackingState.entries.firstOrNull { it.name == value } ?: MonitoringTrackingState.UNKNOWN
 }
 
 @Database(
@@ -53,9 +61,10 @@ class NeverBackTypeConverters {
         TriggerJournalEntryEntity::class,
         AlternativeActionEntity::class,
         IndependenceMetricEntity::class,
-        BackupMetadataEntity::class
+        BackupMetadataEntity::class,
+        MonitoringSessionStateEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(NeverBackTypeConverters::class)
@@ -68,9 +77,41 @@ abstract class NeverBackDatabase : RoomDatabase() {
     abstract fun commitmentAndReportDao(): CommitmentAndReportDao
     abstract fun streakAndAchievementDao(): StreakAndAchievementDao
     abstract fun selfControlToolsDao(): SelfControlToolsDao
+    abstract fun monitoringSessionDao(): MonitoringSessionDao
 
     companion object {
         private val seedMutex = kotlinx.coroutines.sync.Mutex()
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `notification_events` ADD COLUMN `sessionId` TEXT")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `monitoring_session_state` (
+                        `id` INTEGER NOT NULL,
+                        `trackingState` TEXT NOT NULL,
+                        `activePackageName` TEXT,
+                        `activeAppLabel` TEXT,
+                        `activeClassName` TEXT,
+                        `sessionId` TEXT,
+                        `sessionStartMillis` INTEGER NOT NULL,
+                        `activeUsageEventId` INTEGER,
+                        `lastSuccessfulMonitoringMillis` INTEGER NOT NULL,
+                        `lastObservedTransitionMillis` INTEGER NOT NULL,
+                        `lastObservedEventTimestampMillis` INTEGER NOT NULL,
+                        `lastPolledEndMillis` INTEGER NOT NULL,
+                        `protectionActiveWindow` INTEGER NOT NULL,
+                        `currentStage` INTEGER NOT NULL,
+                        `lastReminderMillis` INTEGER NOT NULL,
+                        `lastExitedPackageName` TEXT,
+                        `lastExitedAtMillis` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         fun build(context: Context): NeverBackDatabase {
             lateinit var database: NeverBackDatabase
@@ -79,6 +120,7 @@ abstract class NeverBackDatabase : RoomDatabase() {
                 NeverBackDatabase::class.java,
                 "neverback_db"
             )
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)
@@ -371,6 +413,10 @@ abstract class NeverBackDatabase : RoomDatabase() {
             }
             if (toolsDao.getIndependenceMetric() == null) {
                 toolsDao.upsertIndependenceMetric(IndependenceMetricEntity())
+            }
+            val monitoringDao = db.monitoringSessionDao()
+            if (monitoringDao.getState() == null) {
+                monitoringDao.upsertState(MonitoringSessionStateEntity())
             }
         }
     }

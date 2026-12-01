@@ -78,7 +78,7 @@ object ScheduleEngine {
         val baseDate = from.toLocalDate()
         val zone = from.zone
 
-        for (dayOffset in 0L..8L) {
+        for (dayOffset in -1L..8L) {
             val date = baseDate.plusDays(dayOffset)
             val dow = date.dayOfWeek
             for (period in enabled) {

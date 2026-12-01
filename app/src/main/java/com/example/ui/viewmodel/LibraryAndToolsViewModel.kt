@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 data class LibraryAndToolsUiState(
+    val isSettingsLoaded: Boolean = false,
     val settings: AppSettingsState = AppSettingsState(),
     val categories: List<MessageCategoryEntity> = emptyList(),
     val messages: List<PersonalMessageEntity> = emptyList(),
@@ -41,6 +42,8 @@ class LibraryAndToolsViewModel(
     private val backupPreviewFlow = MutableStateFlow<BackupPreviewSummary?>(null)
     private val pendingEncryptedRawFlow = MutableStateFlow<String?>(null)
     private val statusBannerFlow = MutableStateFlow<String?>(null)
+    private val sessionUnlockedFlow = MutableStateFlow(false)
+    val isSessionUnlocked: StateFlow<Boolean> = sessionUnlockedFlow.asStateFlow()
 
     private val baseFlow = combine(
         repository.settingsFlow,
@@ -60,6 +63,7 @@ class LibraryAndToolsViewModel(
         stageFilterFlow
     ) { base, actions, search, catId, stage ->
         LibraryAndToolsUiState(
+            isSettingsLoaded = true,
             settings = base.settings,
             categories = base.categories,
             messages = base.messages,
@@ -86,6 +90,14 @@ class LibraryAndToolsViewModel(
 
     fun clearStatusBanner() {
         statusBannerFlow.value = null
+    }
+
+    fun reportStatusError(message: String) {
+        statusBannerFlow.value = message
+    }
+
+    fun markSessionUnlocked() {
+        sessionUnlockedFlow.value = true
     }
 
     fun setSearchQuery(q: String) {
@@ -217,6 +229,7 @@ class LibraryAndToolsViewModel(
             val salt = CryptoManager.generateSaltBase64()
             val hash = CryptoManager.hashPin(pin, salt)
             repository.preferencesManager.setPinCredential(hash, salt)
+            sessionUnlockedFlow.value = true
             statusBannerFlow.value = "App PIN enabled."
         }
     }
@@ -229,6 +242,7 @@ class LibraryAndToolsViewModel(
     fun removePin() {
         viewModelScope.launch {
             repository.preferencesManager.clearPinCredential()
+            sessionUnlockedFlow.value = false
             statusBannerFlow.value = "App PIN removed."
         }
     }
