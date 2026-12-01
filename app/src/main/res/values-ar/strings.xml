@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NeverBack</string>
+    <string name="tagline">ضبط النفس لا التقييد</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_calendar">التقويم</string>
+    <string name="nav_statistics">الإحصاءات</string>
+    <string name="nav_library">المكتبة</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <!-- Home Dashboard -->
+    <string name="home_greeting">سكينة ووضوح</string>
+    <string name="current_streak">السلسلة الحالية</string>
+    <string name="best_streak">أفضل سلسلة</string>
+    <string name="days_unit">أيام</string>
+    <string name="day_unit">يوم</string>
+    <string name="confirmed_days">أيام مؤكدة</string>
+    <string name="lapse_days">إخفاقات مسجلة</string>
+    <string name="unreported_days">غير مُبلّغ عنها</string>
+    <string name="total_points">النقاط</string>
+
+    <!-- Today Status -->
+    <string name="todays_status">حالة اليوم</string>
+    <string name="status_awaiting_report">بانتظار التقرير اليومي</string>
+    <string name="status_commitment_confirmed">تم تأكيد الالتزام</string>
+    <string name="status_commitment_not_maintained">لم يُحافظ على الالتزام</string>
+    <string name="status_day_reported">تم تسجيل اليوم مسبقاً</string>
+    <string name="action_submit_report">إرسال التقرير اليومي</string>
+    <string name="action_edit_report">تعديل تقرير اليوم</string>
+
+    <!-- Daily Report Question -->
+    <string name="daily_report_question">هل حافظت على التزامك اليوم؟</string>
+    <string name="daily_report_maintained">حافظت على التزامي.</string>
+    <string name="daily_report_not_maintained">لم أحافظ على التزامي.</string>
+    <string name="daily_report_unsure">لست متأكداً / أفضل عدم الإبلاغ.</string>
+    <string name="daily_report_note_hint">ملاحظة خاصة اختيارية لهذا اليوم</string>
+    <string name="daily_report_edit_confirm_title">تحديث التقرير السابق؟</string>
+    <string name="daily_report_edit_confirm_body">سيتم تحديث تقريرك الحالي وتوثيق التعديل في السجل، مع إعادة احتساب السلاسل والنقاط بدقة.</string>
+
+    <!-- Today App Activity -->
+    <string name="todays_app_activity">نشاط التطبيقات اليوم</string>
+    <string name="activity_disclaimer">استخدام التطبيقات مؤشر تقني فقط ولا يحكم على التزامك الشخصي.</string>
+    <string name="detected_openings">مرات الفتح المرصودة</string>
+    <string name="estimated_duration">المدة التقديرية</string>
+    <string name="reminders_delivered">التنبيهات المرسلة</string>
+    <string name="left_after_reminder">مغادرة بعد التنبيه</string>
+
+    <!-- Daily Progress / System Status -->
+    <string name="daily_progress">جاهزية النظام</string>
+    <string name="protection_schedule_label">جدول الحماية</string>
+    <string name="monitoring_status_label">المراقبة</string>
+    <string name="notification_status_label">الإشعارات</string>
+    <string name="report_status_label">تقرير اليوم</string>
+
+    <!-- Quick Actions -->
+    <string name="quick_actions">إجراءات سريعة</string>
+    <string name="action_review_activity">مراجعة النشاط</string>
+    <string name="action_personal_commitment">الالتزام الشخصي</string>
+    <string name="action_pause_exercise">تمرين التوقف</string>
+    <string name="action_weekly_insights">رؤى أسبوعية</string>
+    <string name="action_edit_schedule">تعديل الجدول</string>
+    <string name="action_independence">الاستقلالية</string>
+    <string name="action_protection_health">صحة الحماية</string>
+    <string name="action_trigger_journal">سجل المحفزات</string>
+    <string name="action_achievements">الإنجازات</string>
+
+    <!-- Calendar Legend -->
+    <string name="legend_confirmed">مؤكد</string>
+    <string name="legend_amber">نجاح (مع نشاط)</string>
+    <string name="legend_lapse">إخفاق مسجل</string>
+    <string name="legend_unreported">غير مُبلّغ</string>
+
+    <!-- Pause & Decision Check -->
+    <string name="pause_title">توقف واعٍ</string>
+    <string name="decision_check_question">هل هذا ما تريد فعله بوعي الآن؟</string>
+    <string name="skip_immediately">تخطي فوراً</string>
+
+    <!-- Common -->
+    <string name="save">حفظ</string>
+    <string name="cancel">إلغاء</string>
+    <string name="confirm">تأكيد</string>
+    <string name="delete">حذف</string>
+    <string name="edit">تعديل</string>
+    <string name="close">إغلاق</string>
+    <string name="back">رجوع</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="deep_teal">#245B59</color>
+    <color name="calm_blue">#5D8790</color>
+    <color name="soft_green_white">#F1F6F3</color>
+    <color name="muted_gold">#D6A85F</color>
+    <color name="natural_green">#2F7D62</color>
+    <color name="warm_amber">#D69A36</color>
+    <color name="soft_red">#C65B55</color>
+    <color name="deep_blue_charcoal">#1B2A30</color>
+    <color name="secondary_dark_surface">#26383E</color>
+    <color name="primary_dark_text">#18332F</color>
+</resources>

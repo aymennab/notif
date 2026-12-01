@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NeverBack</string>
+    <string name="tagline">Self-Control, Not Restriction</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_statistics">Statistics</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Home Dashboard -->
+    <string name="home_greeting">Quiet Clarity</string>
+    <string name="current_streak">Current Streak</string>
+    <string name="best_streak">Best Streak</string>
+    <string name="days_unit">days</string>
+    <string name="day_unit">day</string>
+    <string name="confirmed_days">Confirmed</string>
+    <string name="lapse_days">Lapses</string>
+    <string name="unreported_days">Unreported</string>
+    <string name="total_points">Points</string>
+
+    <!-- Today Status -->
+    <string name="todays_status">Today\'s Status</string>
+    <string name="status_awaiting_report">Awaiting daily report</string>
+    <string name="status_commitment_confirmed">Commitment confirmed</string>
+    <string name="status_commitment_not_maintained">Commitment not maintained</string>
+    <string name="status_day_reported">Day already reported</string>
+    <string name="action_submit_report">Submit Daily Report</string>
+    <string name="action_edit_report">Edit Today\'s Report</string>
+
+    <!-- Daily Report Question -->
+    <string name="daily_report_question">Did you maintain your commitment today?</string>
+    <string name="daily_report_maintained">I maintained my commitment.</string>
+    <string name="daily_report_not_maintained">I did not maintain my commitment.</string>
+    <string name="daily_report_unsure">Not sure / Prefer not to report.</string>
+    <string name="daily_report_note_hint">Optional private reflection for this day</string>
+    <string name="daily_report_edit_confirm_title">Update Previous Report?</string>
+    <string name="daily_report_edit_confirm_body">Your existing report will be updated and recorded in the audit log. Streaks and points will recalculate cleanly.</string>
+
+    <!-- Today App Activity -->
+    <string name="todays_app_activity">Today\'s App Activity</string>
+    <string name="activity_disclaimer">App usage is telemetry only — it never decides your commitment.</string>
+    <string name="detected_openings">Detected openings</string>
+    <string name="estimated_duration">Estimated usage</string>
+    <string name="reminders_delivered">Reminders delivered</string>
+    <string name="left_after_reminder">Left after reminder</string>
+
+    <!-- Daily Progress / System Status -->
+    <string name="daily_progress">System Readiness</string>
+    <string name="protection_schedule_label">Protection Schedule</string>
+    <string name="monitoring_status_label">Monitoring</string>
+    <string name="notification_status_label">Notifications</string>
+    <string name="report_status_label">Today\'s Report</string>
+
+    <!-- Quick Actions -->
+    <string name="quick_actions">Quick Actions</string>
+    <string name="action_review_activity">Review Activity</string>
+    <string name="action_personal_commitment">Personal Commitment</string>
+    <string name="action_pause_exercise">Pause Exercise</string>
+    <string name="action_weekly_insights">Weekly Insights</string>
+    <string name="action_edit_schedule">Edit Schedule</string>
+    <string name="action_independence">Independence</string>
+    <string name="action_protection_health">Protection Health</string>
+    <string name="action_trigger_journal">Trigger Journal</string>
+    <string name="action_achievements">Achievements</string>
+
+    <!-- Calendar Legend -->
+    <string name="legend_confirmed">Confirmed</string>
+    <string name="legend_amber">Success (App Activity)</string>
+    <string name="legend_lapse">Reported Lapse</string>
+    <string name="legend_unreported">Not Reported</string>
+
+    <!-- Pause & Decision Check -->
+    <string name="pause_title">Take a Conscious Pause</string>
+    <string name="decision_check_question">Is this what you consciously want to do right now?</string>
+    <string name="skip_immediately">Skip immediately</string>
+
+    <!-- Common -->
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="confirm">Confirm</string>
+    <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="close">Close</string>
+    <string name="back">Back</string>
+</resources>

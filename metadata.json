@@ -1,0 +1,6 @@
+{
+  "name": "NeverBack",
+  "description": "Calm, private personal discipline and self-control companion built around conscious decision-making, commitment reporting, smart reminders, and gradual independence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
