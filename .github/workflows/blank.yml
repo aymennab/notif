@@ -1,0 +1,143 @@
+
+name: Build NeverBack APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  discover-and-build:
+    name: Discover Android Project and Build APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Discover Android project
+        id: discover
+        shell: bash
+        run: |
+          python3 <<'PY'
+          import os
+          from pathlib import Path
+
+          root = Path.cwd()
+          candidates = []
+
+          for settings in list(root.rglob("settings.gradle")) + list(root.rglob("settings.gradle.kts")):
+              if ".git" in settings.parts or ".gradle" in settings.parts:
+                  continue
+
+              directory = settings.parent
+              build_files = [
+                  directory / "build.gradle",
+                  directory / "build.gradle.kts"
+              ]
+
+              if not any(f.is_file() for f in build_files):
+                  continue
+
+              content = settings.read_text(errors="ignore")
+              build_content = "\n".join(
+                  f.read_text(errors="ignore") for f in build_files if f.is_file()
+              )
+
+              evidence = 0
+
+              if "com.android.application" in content + build_content:
+                  evidence += 3
+              if "include" in content and ("app" in content or "include(" in content):
+                  evidence += 2
+              if any((directory / name).is_dir() for name in ["app", "androidApp"]):
+                  evidence += 2
+              if any(directory.rglob("AndroidManifest.xml")):
+                  evidence += 2
+              if any(directory.rglob("gradle-wrapper.properties")):
+                  evidence += 1
+
+              if evidence >= 5:
+                  candidates.append((evidence, directory))
+
+          if not candidates:
+              raise SystemExit(
+                  "No recognizable Android Gradle project found. "
+                  "Check whether the repository contains Android source files."
+              )
+
+          candidates.sort(key=lambda item: (-item[0], len(item[1].parts)))
+
+          best_score, project = candidates[0]
+
+          if len(candidates) > 1 and candidates[1][0] == best_score:
+              raise SystemExit(
+                  "Multiple Android projects found with equal confidence. "
+                  "Automatic selection is ambiguous."
+              )
+
+          wrapper = project / "gradlew"
+
+          if not wrapper.is_file():
+              raise SystemExit(
+                  f"Android project found at {project}, but Gradle Wrapper is missing. "
+                  "A valid Gradle Wrapper is required for a reproducible build."
+              )
+
+          print(f"Detected Android project: {project}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"project_dir={project.relative_to(root)}\n")
+          PY
+
+      - name: Grant wrapper permission
+        working-directory: ${{ steps.discover.outputs.project_dir }}
+        run: chmod +x gradlew
+
+      - name: Build Debug APK
+        working-directory: ${{ steps.discover.outputs.project_dir }}
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Locate generated APK
+        id: apk
+        working-directory: ${{ steps.discover.outputs.project_dir }}
+        shell: bash
+        run: |
+          python3 <<'PY'
+          import os
+          from pathlib import Path
+
+          root = Path.cwd()
+          apks = list(root.rglob("*.apk"))
+          apks = [
+              p for p in apks
+              if "debug" in p.parts and "intermediates" not in p.parts
+          ]
+
+          if not apks:
+              raise SystemExit("Build finished but no Debug APK was found.")
+
+          apks.sort(key=lambda p: ("app-debug.apk" not in p.name, len(p.parts)))
+          selected = apks[0].resolve()
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"path={selected}\n")
+
+          print(f"APK found: {selected}")
+          PY
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeverBack-debug-apk
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14
